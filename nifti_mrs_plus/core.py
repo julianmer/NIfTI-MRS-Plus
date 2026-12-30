@@ -35,6 +35,8 @@ KERAS_AVAILABLE = importlib.util.find_spec("keras") is not None
 
 from nifti_mrs.nifti_mrs import NIFTI_MRS
 
+from nifti_mrs_plus.convention import reframe
+
 
 #**************************************************************************************************#
 #                                         Class Backend                                            #
@@ -149,6 +151,9 @@ class NIfTI_MRS_Plus:
     This class wraps multiple 'NIFTI_MRS' objects into a batched representation.
     It provides access to the full batched tensor, header synchronization, and intuitive indexing.
     Supports multiple backends for different processing pipelines.
+
+    The batched tensor is in the frame of the NIfTI-MRS standard, as the files store it: the
+    conjugate of what indexing a NIFTI_MRS object gives. See "nifti_mrs_plus.convention".
 
     Attributes:
         nifti_list (List[NIFTI_MRS]): List of individual subject MRS objects.
@@ -480,7 +485,7 @@ class NIfTI_MRS_Plus:
             arr = np.array([])
         else:
             try:
-                arr = np.stack([n[:] for n in self.nifti_list], axis=0)
+                arr = np.stack([reframe(n[:]) for n in self.nifti_list], axis=0)
             except ValueError:
                 shapes = [n[:].shape for n in self.nifti_list]
                 unique = list(dict.fromkeys(shapes))   # preserve order, drop dupes
@@ -640,7 +645,7 @@ class NIfTI_MRS_Plus:
 
         from nifti_mrs_plus import ops
 
-        arr = ops.to_numpy(self._cached_tensor)
+        arr = reframe(ops.to_numpy(self._cached_tensor))   # as a NIFTI_MRS object indexes it
         for i, nifti in enumerate(self.nifti_list):
             if i >= arr.shape[0]:
                 break
@@ -658,7 +663,8 @@ class NIfTI_MRS_Plus:
 
         Args:
             nifti: Object whose header and geometry to keep.
-            sample: Values for the new object, one subject's worth.
+            sample: Values for the new object, one subject's worth, as a NIFTI_MRS
+                object indexes them.
 
         Returns:
             The rebuilt object.
@@ -987,11 +993,11 @@ class NIfTI_MRS_Plus:
                 # Multi-dimensional indexing - set data within each NIFTI_MRS
                 if isinstance(values, list):
                     for i, nifti in enumerate(self.nifti_list):
-                        nifti[idx] = values[i]
+                        nifti[idx] = reframe(values[i])
                 else:
                     # Broadcast same values to all subjects
                     for nifti in self.nifti_list:
-                        nifti[idx] = values
+                        nifti[idx] = reframe(values)
 
             # Invalidate cache
             self._invalidate_cache()
@@ -1023,6 +1029,8 @@ class NIfTI_MRS_Plus:
             # Update cached tensor if it exists
             if self._cached_tensor is not None:
                 self._cached_tensor[idx] = values_np
+
+            values_np = reframe(values_np)   # as a NIFTI_MRS object indexes it
 
             # Update underlying NIFTI objects
             # For batched indexing like nifti_plus[0, :, :, :, 100:200]
@@ -1283,6 +1291,7 @@ class NIfTI_MRS_Plus:
             f.attrs['backend'] = self._backend.value
             f.attrs['volatile'] = self.volatile
             f.attrs['nifti_mrs_plus_version'] = __version__
+            f.attrs['frame'] = 'nifti-mrs'   # the data is in the standard's frame
             # Who wrote this file, per set_provenance(). Recorded generically so
             # a reader can identify the producing tool without this package
             # having to know the names of its downstream users.
@@ -1382,8 +1391,11 @@ class NIfTI_MRS_Plus:
             saved_backend = Backend[f.attrs['backend'].upper()]
             volatile = bool(f.attrs.get('volatile', False))
 
-            # Load data
+            # Load data, as a NIFTI_MRS object indexes it. Files from before 0.3.0 hold it
+            # that way and carry no frame; later ones hold the standard's frame.
             batched_data = f['data'][:]
+            if f.attrs.get('frame') == 'nifti-mrs':
+                batched_data = reframe(batched_data)
 
             # Load common metadata
             metadata_common = {}

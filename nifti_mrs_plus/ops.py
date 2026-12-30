@@ -630,7 +630,8 @@ def _numpy_precision(out, x):
 def fft(x):
     """Complex-to-complex FFT along the last axis (any backend).
 
-    MRS convention: "fft" maps *spectrum -> FID*.
+    The plain transform, as "numpy.fft.fft". For the spectrum of an FID see
+    "nifti_mrs_plus.convention.to_spectrum".
 
     Args:
         x: Complex tensor of any shape.
@@ -653,7 +654,8 @@ def fft(x):
 def ifft(x):
     """Complex-to-complex inverse FFT along the last axis (any backend).
 
-    MRS convention: "ifft" maps *FID -> spectrum*.
+    The plain transform, as "numpy.fft.ifft". For the FID of a spectrum see
+    "nifti_mrs_plus.convention.to_fid".
 
     Args:
         x: Complex tensor of any shape.

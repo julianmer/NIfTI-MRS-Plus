@@ -45,6 +45,32 @@ batch[0:4]                           # NIfTI_MRS_Plus  (sub-batch)
 
 ---
 
+## Convention
+
+Everything follows the [NIfTI-MRS standard](https://github.com/wtclarke/mrs_nifti_standard)
+(Appendix A), defined once in `nifti_mrs_plus.convention`:
+
+```python
+from nifti_mrs_plus.convention import to_spectrum, to_fid, hz_axis, ppm_axis, reframe
+
+fid = batch.numpy()                       # as the file stores it
+spectrum = to_spectrum(fid, axis=4)       # fftshift(fft(fid)), the standard's transform
+ppm = ppm_axis(fid.shape[4], batch.dwelltime, batch.spectrometer_frequency[0])   # descending
+```
+
+- **Frame.** Batched tensors are in the standard's right-handed frame, exactly what the file
+  holds. Indexing a `NIFTI_MRS` object (`nifti[:]`) gives the conjugate, the frame FSL-MRS
+  works in; `reframe` goes between the two.
+- **Spectrum.** `to_spectrum` is the plain DFT with the zero frequency at the centre, and
+  `to_fid` is its inverse. No scaling, no first-point weighting.
+- **Axes.** `hz_axis` ascends (the absolute frequency scale); `ppm_axis` descends, with the
+  header's `SpecFreqChemShift`, or water at 4.65 ppm for protons, at the spectrometer frequency.
+
+Up to 0.2.x the tensors were in the conjugate frame. HDF5 files written then still load to the
+same data.
+
+---
+
 ## Backends
 
 | Extra | Backend | Returns |

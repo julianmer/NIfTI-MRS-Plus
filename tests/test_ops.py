@@ -14,7 +14,8 @@
 import pytest
 import numpy as np
 
-from nifti_mrs_plus.ops import fft, ifft, fftshift, ifftshift, to_numpy, match_backend
+from nifti_mrs_plus.ops import (fft, ifft, fftshift, ifftshift, to_numpy, match_backend, clip,
+                                 take_along)
 
 
 N = 128
@@ -159,6 +160,20 @@ class TestBackendsTensorflow:
         xt = self.tf.constant(x.astype(np.complex64))
         np.testing.assert_array_equal(to_numpy(fftshift(xt)), np.fft.fftshift(x).astype(np.complex64))
         np.testing.assert_array_equal(to_numpy(ifftshift(xt)), np.fft.ifftshift(x).astype(np.complex64))
+
+    @pytest.mark.parametrize("lo, hi", [(0.2, None), (None, 0.7), (0.2, 0.7)])
+    def test_clip_with_an_open_bound(self, lo, hi):
+        """None leaves that side open, as numpy.clip and torch.clamp do."""
+        x = _rng.random(N)
+        np.testing.assert_allclose(to_numpy(clip(self.tf.constant(x), lo, hi)), np.clip(x, lo, hi))
+
+    @pytest.mark.parametrize("axis", [0, 1, 2, -1])
+    def test_take_along_matches_numpy(self, axis):
+        """Per-element indices along any axis, with the shape numpy.take_along_axis gives."""
+        x = _rng.random((2, 3, 5))
+        indices = np.argsort(x, axis=axis)[(slice(None),) * (axis % 3) + (slice(0, 1),)]
+        out = to_numpy(take_along(self.tf.constant(x), indices, axis))
+        np.testing.assert_array_equal(out, np.take_along_axis(x, indices, axis=axis))
 
 
 # ── precision ─────────────────────────────────────────────────────────────────

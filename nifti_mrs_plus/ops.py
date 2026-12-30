@@ -429,7 +429,12 @@ def clip(x, lo, hi):
         return torch.clamp(x, lo, hi)
     if is_tf(x):
         import tensorflow as tf
-        return tf.clip_by_value(x, lo, hi)
+        # tf.clip_by_value takes no open bound (None), as the other backends do
+        if lo is not None:
+            x = tf.maximum(x, tf.cast(lo, x.dtype))
+        if hi is not None:
+            x = tf.minimum(x, tf.cast(hi, x.dtype))
+        return x
     return namespace(x).clip(x, lo, hi)
 
 
@@ -453,7 +458,7 @@ def take_along(x, indices, axis):
         return torch.gather(x, axis, indices)
     if is_tf(x):
         import tensorflow as tf
-        return tf.gather(x, indices, axis=axis, batch_dims=axis)
+        return tf.experimental.numpy.take_along_axis(x, indices, axis=axis)
     return namespace(x).take_along_axis(x, indices, axis=axis)
 
 
